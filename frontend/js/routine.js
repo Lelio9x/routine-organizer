@@ -15,9 +15,32 @@ function formatDateISO(dateObj) {
 }
 
 function formatMinutes(total) {
-    const hours = String(Math.floor(total / 60)).padStart(2, "0");
-    const mins = String(total % 60).padStart(2, "0");
+    const normalized = ((total % 1440) + 1440) % 1440;
+    const hours = String(Math.floor(normalized / 60)).padStart(2, "0");
+    const mins = String(normalized % 60).padStart(2, "0");
     return `${hours}:${mins}`;
+}
+
+function formatDurationLabel(totalMinutes) {
+    const safeMinutes = Math.max(0, parseInt(totalMinutes, 10) || 0);
+    const hours = Math.floor(safeMinutes / 60);
+    const mins = safeMinutes % 60;
+
+    if (hours === 0) return `${mins} min`;
+    if (mins === 0) return `${hours}h`;
+    return `${hours}h ${mins}min`;
+}
+
+function getDurationFromInputs() {
+    const hours = Math.max(0, parseInt(document.getElementById("taskDurationHours").value, 10) || 0);
+    const mins = Math.max(0, parseInt(document.getElementById("taskDurationMinutes").value, 10) || 0);
+    return hours * 60 + mins;
+}
+
+function setDurationInputs(totalMinutes) {
+    const safeMinutes = Math.max(0, parseInt(totalMinutes, 10) || 0);
+    document.getElementById("taskDurationHours").value = Math.floor(safeMinutes / 60);
+    document.getElementById("taskDurationMinutes").value = safeMinutes % 60;
 }
 
 function capitalize(text) {
@@ -52,20 +75,33 @@ function getMonthRange(dateStr) {
     };
 }
 
+function syncNotificationsFromCurrentData(loadedTasks, includesToday) {
+    if (includesToday && typeof updateTasksForNotifications === "function") {
+        updateTasksForNotifications(loadedTasks);
+    } else if (typeof refreshTodayTasksForNotifications === "function") {
+        refreshTodayTasksForNotifications();
+    }
+}
+
 async function loadRoutineData() {
     try {
+        const todayStr = formatDateISO(new Date());
         const inboxPromise = apiRequest("/routine/inbox");
         let routinePromise;
+        let includesToday = false;
 
         if (currentView === "day") {
+            includesToday = selectedDate === todayStr;
             routinePromise = apiRequest(`/routine/day?date=${selectedDate}`);
         } else if (currentView === "week") {
             const weekDays = getWeekDates(selectedDate);
+            includesToday = todayStr >= weekDays[0].iso && todayStr <= weekDays[6].iso;
             routinePromise = apiRequest(
                 `/routine/range?start_date=${weekDays[0].iso}&end_date=${weekDays[6].iso}`
             );
         } else {
             const range = getMonthRange(selectedDate);
+            includesToday = todayStr >= range.start && todayStr <= range.end;
             routinePromise = apiRequest(
                 `/routine/range?start_date=${range.start}&end_date=${range.end}`
             );
@@ -75,6 +111,7 @@ async function loadRoutineData() {
         inboxTasks = loadedInbox;
         routineTasks = loadedRoutine;
         renderAll();
+        syncNotificationsFromCurrentData(loadedRoutine, includesToday);
     } catch (error) {
         showNotification(error.message);
     }
@@ -156,7 +193,7 @@ function renderInbox() {
             <div class="d-flex align-items-center gap-3 task-clickable">
                 <i class="bi ${task.icon} fs-5 text-secondary"></i>
                 <div class="task-info">
-                    <small class="text-muted d-block">${task.duration} min</small>
+                    <small class="text-muted d-block">${formatDurationLabel(task.duration)}</small>
                     <span class="fw-semibold">${task.title}</span>
                 </div>
             </div>
@@ -190,7 +227,7 @@ function renderTimeline() {
                         <i class="bi ${task.icon} fs-5"></i>
                     </div>
                     <div class="task-info flex-grow-1 ${task.is_completed ? "task-completed" : ""}">
-                        <small class="text-muted d-block">${startStr} - ${endStr} (${task.duration} min)</small>
+                        <small class="text-muted d-block">${startStr} - ${endStr} (${formatDurationLabel(task.duration)})</small>
                         <div class="fw-semibold">${task.title}</div>
                     </div>
                 </div>
@@ -203,7 +240,7 @@ function renderTimeline() {
         if (index < dayTasks.length - 1) {
             const gap = dayTasks[index + 1].start_minutes - (task.start_minutes + task.duration);
             if (gap > 0) {
-                html += `<div class="free-time-gap"><i class="bi bi-clock me-1"></i>${gap} min de tempo livre</div>`;
+                html += `<div class="free-time-gap"><i class="bi bi-clock me-1"></i>${formatDurationLabel(gap)} de tempo livre</div>`;
             }
         }
     });
@@ -375,6 +412,9 @@ async function toggleTask(id) {
         const updated = await apiRequest(`/routine/tasks/${id}/toggle`, { method: "PATCH" });
         task.is_completed = updated.is_completed;
         updateTaskItemInDOM(task);
+        if (task.task_date === formatDateISO(new Date()) && typeof updateTasksForNotifications === "function") {
+            updateTasksForNotifications(routineTasks);
+        }
     } catch (error) {
         task.is_completed = previousState;
         updateTaskItemInDOM(task);
@@ -395,7 +435,7 @@ function openNewTaskModal() {
     schedulingInboxId = null;
     document.getElementById("addTaskForm").reset();
     document.getElementById("taskDate").value = selectedDate;
-    document.getElementById("taskDuration").value = 30;
+    setDurationInputs(30);
     document.getElementById("taskModalTitle").textContent = "Nova Tarefa";
     document.getElementById("saveTaskBtn").textContent = "Adicionar à Rotina";
     document.getElementById("deleteTaskBtn").classList.add("d-none");
@@ -412,7 +452,7 @@ function openEditTaskModal(id) {
     document.getElementById("taskTitle").value = task.title;
     document.getElementById("taskDate").value = task.task_date;
     document.getElementById("taskTime").value = formatMinutes(task.start_minutes);
-    document.getElementById("taskDuration").value = task.duration;
+    setDurationInputs(task.duration);
     document.getElementById("taskColor").value = task.color;
     setIconSelectValue(task.icon);
 
@@ -432,7 +472,7 @@ function openScheduleInboxModal(id) {
     document.getElementById("taskTitle").value = task.title;
     document.getElementById("taskDate").value = selectedDate;
     document.getElementById("taskTime").value = "12:00";
-    document.getElementById("taskDuration").value = task.duration;
+    setDurationInputs(task.duration);
     document.getElementById("taskColor").value = task.color;
     setIconSelectValue(task.icon);
 
@@ -504,9 +544,14 @@ document.getElementById("addTaskForm").addEventListener("submit", async (e) => {
     const title = document.getElementById("taskTitle").value.trim();
     const task_date = document.getElementById("taskDate").value;
     const timeValue = document.getElementById("taskTime").value;
-    const duration = parseInt(document.getElementById("taskDuration").value, 10);
+    const duration = getDurationFromInputs();
     const color = document.getElementById("taskColor").value;
     const icon = document.getElementById("taskIcon").value;
+
+    if (duration < 5) {
+        showNotification("A duração da tarefa deve ser de pelo menos 5 minutos.");
+        return;
+    }
 
     const [hours, mins] = timeValue.split(":").map(Number);
     const start_minutes = hours * 60 + mins;

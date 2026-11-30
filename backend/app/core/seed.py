@@ -15,14 +15,16 @@ def seed_database() -> None:
         standard_user = User(
             name="demo",
             email="demo@routine.app",
-            password_hash=hash_password("REMOVIDO"),
+            password_hash=hash_password("demo123"),
             is_special=False,
+            is_verified=True
         )
         special_user = User(
             name="Maria Fernanda",
             email="mariafernandaalvesreis944@gmail.com",
-            password_hash=hash_password("REMOVIDO"),
+            password_hash=hash_password("Maria123"),
             is_special=True,
+            is_verified=True
         )
         db.add_all([standard_user, special_user])
         db.commit()
