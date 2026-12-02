@@ -2,19 +2,23 @@
 
 Aplicação web (PWA) para organização de rotina diária, semanal e mensal, com caixa de entrada de tarefas, notificações em tempo real, autenticação por código de 6 dígitos via e-mail e motor de agendamento baseado em **Árvore Binária de Busca Auto-Balanceada (AVL)**.
 
----
+> **Inspiração:** A interface e o fluxo de uso deste projeto foram inspirados diretamente no aplicativo **Structured** (Daily Planner), reproduzindo sua proposta visual de linha do tempo vertical com intervalos de tempo livre, ícones coloridos por tarefa e caixa de entrada (Inbox) para fins de estudo e implementação prática de Estruturas de Dados.
 
 ## Funcionalidades
 
-- **Linha do tempo multi-visão:** visualização por **Dia**, **Semana** e **Mês**, com cálculo automático de intervalos de tempo livre entre tarefas.
-- **Duração em horas e minutos:** criação e edição de tarefas com campos separados de horas e minutos, convertidos internamente para minutos totais.
-- **Caixa de Entrada (Inbox):** captura rápida de ideias e tarefas sem horário definido, que podem ser agendadas na linha do tempo posteriormente.
-- **Prevenção de conflitos:** bloqueio automático de sobreposição de horários (`409 Conflict`) com indicação da tarefa conflitante.
-- **Notificações e PWA:** alertas no navegador para compromissos do dia e suporte a instalação como aplicativo (Manifest + Service Worker).
-- **Autenticação segura:** hash de senhas com PBKDF2, verificação de conta com código OTP de 6 dígitos enviado por e-mail (Brevo) e fluxo completo de **Esqueci minha senha**.
-- **Tema claro e escuro:** alternância de tema persistida no navegador.
+* **Linha do tempo multi-visão:** visualização por **Dia**, **Semana** e **Mês**, com cálculo automático de intervalos de tempo livre entre tarefas.
 
----
+* **Duração em horas e minutos:** criação e edição de tarefas com campos separados de horas e minutos, convertidos internamente para minutos totais.
+
+* **Caixa de Entrada (Inbox):** captura rápida de ideias e tarefas sem horário definido, que podem ser agendadas na linha do tempo posteriormente.
+
+* **Prevenção de conflitos:** bloqueio automático de sobreposição de horários (`409 Conflict`) com indicação da tarefa conflitante.
+
+* **Notificações e PWA:** alertas no navegador para compromissos do dia e suporte a instalação como aplicativo (Manifest + Service Worker).
+
+* **Autenticação segura:** hash de senhas com PBKDF2, verificação de conta com código OTP de 6 dígitos enviado por e-mail (Brevo) e fluxo completo de **Esqueci minha senha**.
+
+* **Tema claro e escuro:** alternância de tema persistida no navegador.
 
 ## Estrutura de Dados: Árvore Binária de Busca (AVL)
 
@@ -28,17 +32,20 @@ A implementação AVL calcula o fator de balanceamento a cada inserção e remo�
 
 ### Indexação por chave temporal (`time_key`)
 
-- **Visão diária (`/routine/day`):** cada nó é indexado pelo minuto de início da tarefa (`0` a `1439`).
-- **Visões de semana e mês (`/routine/range`):** para ordenar múltiplos dias na mesma árvore sem colisão entre tarefas que começam no mesmo horário em datas diferentes, o sistema gera uma chave inteira composta:
-  ```text
+* **Visão diária (`/routine/day`):** cada nó é indexado pelo minuto de início da tarefa (`0` a `1439`).
+
+* **Visões de semana e mês (`/routine/range`):** para ordenar múltiplos dias na mesma árvore sem colisão entre tarefas que começam no mesmo horário em datas diferentes, o sistema gera uma chave inteira composta:
+
+  ```
   chave = AAAAMMDD * 10000 + start_minutes
   ```
+
   Como um dia possui no máximo 4 dígitos de minutos (`1439`), multiplicar a data por `10000` reserva os quatro últimos dígitos exclusivamente para o horário.
 
 ### Operações da árvore no sistema
 
 | Operação | Onde é utilizada | Papel na aplicação | Complexidade |
-| :--- | :--- | :--- | :---: |
+| ----- | ----- | ----- | ----- |
 | `insert(key, task)` | `_build_day_tree`, `get_range_routine` | Popula a árvore com as tarefas agendadas mantendo o balanceamento AVL | $O(\log n)$ |
 | `in_order()` | `get_day_routine`, `get_free_time`, `get_range_routine` | Percurso em-ordem iterativo (com pilha explícita) que ordena a agenda sem depender de `ORDER BY` no SQL | $O(n)$ |
 | `search(time_key)` | `search_task_by_time`, `find_conflict` | Localiza uma tarefa pelo minuto exato de início na rota `/routine/search` | $O(\log n)$ |
@@ -47,24 +54,25 @@ A implementação AVL calcula o fator de balanceamento a cada inserção e remo�
 
 ### Arquitetura *stateless* e Caixa de Entrada
 
-- **Persistência vs. Domínio:** o banco de dados (PostgreSQL em produção / SQLite localmente) garante a persistência dos dados, enquanto a AVL é reconstruída por requisição para manter a API FastAPI *stateless* e isolada por usuário.
-- **Inbox:** tarefas da Caixa de Entrada não possuem data nem horário definidos, portanto permanecem fora da árvore até o momento em que são agendadas (`schedule_inbox_task`), quando passam pela validação de conflitos da AVL.
+* **Persistência vs. Domínio:** o banco de dados (PostgreSQL em produção / SQLite localmente) garante a persistência dos dados, enquanto a AVL é reconstruída por requisição para manter a API FastAPI *stateless* e isolada por usuário.
 
----
+* **Inbox:** tarefas da Caixa de Entrada não possuem data nem horário definidos, portanto permanecem fora da árvore até o momento em que são agendadas (`schedule_inbox_task`), quando passam pela validação de conflitos da AVL.
 
 ## Tecnologias Utilizadas
 
-- **Backend:** Python, FastAPI, SQLAlchemy, Pydantic, Uvicorn
-- **Banco de Dados:** PostgreSQL (Neon em produção) e SQLite (desenvolvimento local)
-- **Frontend:** HTML5, CSS3, JavaScript (Vanilla), Bootstrap 5, Bootstrap Icons, PWA (Service Worker & Manifest)
-- **E-mail transacional:** Brevo API
-- **Testes:** Pytest
+* **Backend:** Python, FastAPI, SQLAlchemy, Pydantic, Uvicorn
 
----
+* **Banco de Dados:** PostgreSQL (Neon em produção) e SQLite (desenvolvimento local)
+
+* **Frontend:** HTML5, CSS3, JavaScript (Vanilla), Bootstrap 5, Bootstrap Icons, PWA (Service Worker & Manifest)
+
+* **E-mail transacional:** Brevo API
+
+* **Testes:** Pytest
 
 ## Estrutura do Projeto
 
-```text
+```
 routine-organizer/
 ├── backend/
 │   ├── app/
@@ -84,8 +92,6 @@ routine-organizer/
     └── sw.js              # Service Worker
 ```
 
----
-
 ## Como Executar Localmente
 
 ### 1. Clonar o repositório
@@ -104,8 +110,9 @@ python -m venv venv
 
 Ative o ambiente virtual:
 
-- **Windows (PowerShell):** `.\venv\Scripts\Activate.ps1`
-- **Linux/macOS:** `source venv/bin/activate`
+* **Windows (PowerShell):** `.\venv\Scripts\Activate.ps1`
+
+* **Linux/macOS:** `source venv/bin/activate`
 
 Instale as dependências e configure o arquivo `.env` a partir do `.env.example`:
 
@@ -132,8 +139,4 @@ Na pasta `backend/`:
 
 ```bash
 pytest
-```
-```bash
-cd backend
-python -m unittest discover -s tests -v
 ```
