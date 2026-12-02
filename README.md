@@ -1,37 +1,138 @@
 # Routine Organizer
 
-O Routine Organizer é uma aplicação web desenvolvida para facilitar o planejamento da rotina diária, unindo usabilidade moderna ao uso prático de estruturas de dados. O projeto tem como núcleo uma Árvore Binária de Busca (ABB) auto-balanceada (AVL) implementada manualmente em Python, responsável por organizar os compromissos do usuário em ordem cronológica e evitar conflitos de horário.
+Aplicação web (PWA) para organização de rotina diária, semanal e mensal, com caixa de entrada de tarefas, notificações em tempo real, autenticação por código de 6 dígitos via e-mail e motor de agendamento baseado em **Árvore Binária de Busca Auto-Balanceada (AVL)**.
 
-## Sobre o Software
-
-Diferente de agendas convencionais que delegam a ordenação diretamente ao banco de dados, o sistema carrega as tarefas do período em uma estrutura `BinaryTree` própria no backend. Cada atividade é indexada a partir do seu horário de início convertido em minutos inteiros (`time_key`, onde `08:30` equivale a `510`).
-
-A partir dessa estrutura, o software realiza:
-- **Ordenação automática:** utiliza o percurso *in-order* da árvore para devolver as atividades sempre em ordem cronológica.
-- **Prevenção de conflitos:** impede tarefas sobrepostas no mesmo dia, considerando a duração (não só o horário de início). A checagem consulta apenas o nó de mesmo horário e os vizinhos anterior e seguinte da árvore.
-- **Balanceamento AVL:** rotações mantêm a altura da árvore em O(log n), mesmo quando as tarefas são cadastradas em ordem cronológica.
-- **Busca e remoção eficientes:** localiza tarefas por horário e trata os três casos clássicos de remoção em árvores binárias (nó folha, um filho e dois filhos).
-- **Cálculo de tempo livre:** identifica automaticamente os intervalos disponíveis entre o término de uma atividade e o início da próxima (`GET /routine/free-time?date=AAAA-MM-DD`).
-
-Além do organizador principal, a aplicação conta com controle de acesso baseado em perfis via JWT. Usuários padrão têm acesso completo ao gerenciamento de rotina e caixa de entrada, enquanto o perfil especial desbloqueia módulos personalizados de contagem regressiva, declarações interativas com quiz e citações literárias.
+---
 
 ## Funcionalidades
 
-- **Gestão de Rotina:** Cadastro, edição, marcação de conclusão com destaque visual e exclusão de tarefas.
-- **Múltiplas Visualizações:** Alternância entre linha do tempo diária, grade semanal e calendário mensal, com navegação rápida entre datas.
-- **Caixa de Entrada (Inbox):** Espaço para anotar tarefas sem horário definido e agendá-las na rotina quando necessário.
-- **Autenticação e Permissões:** Registro e login com token JWT, protegendo rotas exclusivas diretamente no backend.
-- **Experiência de Uso:** Interface responsiva em português, alternância entre temas claro e escuro e suporte a PWA (`manifest.json`).
+- **Linha do tempo multi-visão:** visualização por **Dia**, **Semana** e **Mês**, com cálculo automático de intervalos de tempo livre entre tarefas.
+- **Duração em horas e minutos:** criação e edição de tarefas com campos separados de horas e minutos, convertidos internamente para minutos totais.
+- **Caixa de Entrada (Inbox):** captura rápida de ideias e tarefas sem horário definido, que podem ser agendadas na linha do tempo posteriormente.
+- **Prevenção de conflitos:** bloqueio automático de sobreposição de horários (`409 Conflict`) com indicação da tarefa conflitante.
+- **Notificações e PWA:** alertas no navegador para compromissos do dia e suporte a instalação como aplicativo (Manifest + Service Worker).
+- **Autenticação segura:** hash de senhas com PBKDF2, verificação de conta com código OTP de 6 dígitos enviado por e-mail (Brevo) e fluxo completo de **Esqueci minha senha**.
+- **Tema claro e escuro:** alternância de tema persistida no navegador.
 
-## Tecnologias
+---
 
-- **Backend:** Python, FastAPI, SQLAlchemy, SQLite, PyJWT e Uvicorn.
-- **Frontend:** HTML5, CSS3, Bootstrap 5.3 e JavaScript.
+## Estrutura de Dados: Árvore Binária de Busca (AVL)
 
-## Testes
+O núcleo lógico da agenda no backend utiliza uma **Árvore Binária de Busca Auto-Balanceada (AVL)** implementada em `backend/app/routine/binary_tree.py` e integrada ao serviço de rotina em `backend/app/routine/service.py`.
 
-Os testes da árvore, das regras de conflito, do tempo livre e da normalização de respostas não dependem de FastAPI nem de banco:
+### Por que AVL em vez de uma ABB comum?
 
+Em um organizador de rotina, é muito comum que o usuário cadastre tarefas em ordem cronológica crescente (por exemplo: `08:00`, `09:00`, `10:00`). Em uma Árvore Binária de Busca simples, inserções ordenadas fazem a árvore degenerar em uma lista encadeada, degradando a busca para $O(n)$.
+
+A implementação AVL calcula o fator de balanceamento a cada inserção e remoção e aplica automaticamente as quatro rotações clássicas (simples à direita, simples à esquerda, dupla esquerda-direita e dupla direita-esquerda), mantendo a altura controlada em $O(\log n)$.
+
+### Indexação por chave temporal (`time_key`)
+
+- **Visão diária (`/routine/day`):** cada nó é indexado pelo minuto de início da tarefa (`0` a `1439`).
+- **Visões de semana e mês (`/routine/range`):** para ordenar múltiplos dias na mesma árvore sem colisão entre tarefas que começam no mesmo horário em datas diferentes, o sistema gera uma chave inteira composta:
+  ```text
+  chave = AAAAMMDD * 10000 + start_minutes
+  ```
+  Como um dia possui no máximo 4 dígitos de minutos (`1439`), multiplicar a data por `10000` reserva os quatro últimos dígitos exclusivamente para o horário.
+
+### Operações da árvore no sistema
+
+| Operação | Onde é utilizada | Papel na aplicação | Complexidade |
+| :--- | :--- | :--- | :---: |
+| `insert(key, task)` | `_build_day_tree`, `get_range_routine` | Popula a árvore com as tarefas agendadas mantendo o balanceamento AVL | $O(\log n)$ |
+| `in_order()` | `get_day_routine`, `get_free_time`, `get_range_routine` | Percurso em-ordem iterativo (com pilha explícita) que ordena a agenda sem depender de `ORDER BY` no SQL | $O(n)$ |
+| `search(time_key)` | `search_task_by_time`, `find_conflict` | Localiza uma tarefa pelo minuto exato de início na rota `/routine/search` | $O(\log n)$ |
+| `predecessor` / `successor` | `find_conflict` (`scheduling.py`) | Consulta apenas os vizinhos imediatamente anterior e posterior ao horário desejado para detectar sobreposições | $O(\log n)$ |
+| `remove(time_key)` | `update_task` | Remove temporariamente a versão antiga da tarefa ao editar horário/duração no mesmo dia, evitando falso conflito consigo mesma | $O(\log n)$ |
+
+### Arquitetura *stateless* e Caixa de Entrada
+
+- **Persistência vs. Domínio:** o banco de dados (PostgreSQL em produção / SQLite localmente) garante a persistência dos dados, enquanto a AVL é reconstruída por requisição para manter a API FastAPI *stateless* e isolada por usuário.
+- **Inbox:** tarefas da Caixa de Entrada não possuem data nem horário definidos, portanto permanecem fora da árvore até o momento em que são agendadas (`schedule_inbox_task`), quando passam pela validação de conflitos da AVL.
+
+---
+
+## Tecnologias Utilizadas
+
+- **Backend:** Python, FastAPI, SQLAlchemy, Pydantic, Uvicorn
+- **Banco de Dados:** PostgreSQL (Neon em produção) e SQLite (desenvolvimento local)
+- **Frontend:** HTML5, CSS3, JavaScript (Vanilla), Bootstrap 5, Bootstrap Icons, PWA (Service Worker & Manifest)
+- **E-mail transacional:** Brevo API
+- **Testes:** Pytest
+
+---
+
+## Estrutura do Projeto
+
+```text
+routine-organizer/
+├── backend/
+│   ├── app/
+│   │   ├── core/          # Configurações, banco, segurança (PBKDF2/JWT), e-mail e seed
+│   │   ├── routine/       # Árvore AVL (binary_tree.py), agendamento, rotas, schemas e serviço
+│   │   ├── users/         # Cadastro, login, verificação OTP e redefinição de senha
+│   │   └── ...            # Módulos adicionais da aplicação
+│   ├── tests/             # Testes automatizados (test_scheduling.py)
+│   ├── main.py            # Ponto de entrada da API FastAPI
+│   └── requirements.txt
+└── frontend/
+    ├── css/               # Estilos (tema claro/escuro e layout responsivo)
+    ├── icons/             # Ícones do PWA (192x192 e 512x512)
+    ├── js/                # API, autenticação, rotina, notificações e tema
+    ├── index.html
+    ├── manifest.json
+    └── sw.js              # Service Worker
+```
+
+---
+
+## Como Executar Localmente
+
+### 1. Clonar o repositório
+
+```bash
+git clone https://github.com/Lelio9x/routine-organizer.git
+cd routine-organizer
+```
+
+### 2. Configurar e rodar o Backend
+
+```bash
+cd backend
+python -m venv venv
+```
+
+Ative o ambiente virtual:
+
+- **Windows (PowerShell):** `.\venv\Scripts\Activate.ps1`
+- **Linux/macOS:** `source venv/bin/activate`
+
+Instale as dependências e configure o arquivo `.env` a partir do `.env.example`:
+
+```bash
+pip install -r requirements.txt
+cp .env.example .env
+```
+
+Inicie o servidor FastAPI:
+
+```bash
+uvicorn main:app --reload
+```
+
+A API ficará disponível em `http://127.0.0.1:8000` (documentação interativa em `/docs`).
+
+### 3. Executar o Frontend
+
+Abra `frontend/index.html` com um servidor estático local (por exemplo, a extensão **Live Server** do VS Code ou `python -m http.server 5500` dentro da pasta `frontend/`).
+
+### 4. Rodar os testes automatizados
+
+Na pasta `backend/`:
+
+```bash
+pytest
+```
 ```bash
 cd backend
 python -m unittest discover -s tests -v
