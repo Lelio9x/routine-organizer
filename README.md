@@ -2,7 +2,7 @@
 
 Aplicação web (PWA) para organização de rotina diária, semanal e mensal, com caixa de entrada de tarefas, notificações em tempo real, autenticação por código de 6 dígitos via e-mail e motor de agendamento baseado em **Árvore Binária de Busca Auto-Balanceada (AVL)**.
 
-> **Inspiração:** A interface e o fluxo de uso deste projeto foram inspirados diretamente no aplicativo **Structured** (Daily Planner), reproduzindo sua proposta visual de linha do tempo vertical com intervalos de tempo livre, ícones coloridos por tarefa e caixa de entrada (Inbox) para fins de estudo e implementação prática de Estruturas de Dados.
+> **Inspiração:** Este projeto nasceu de um pedido especial da minha namorada, **Maria Fernanda**, que queria um organizador de rotina feito sob medida para acompanhar o dia a dia dela. A interface e o fluxo de uso deste projeto foram inspirados diretamente no aplicativo **Structured** (Daily Planner), reproduzindo sua proposta visual de linha do tempo vertical com intervalos de tempo livre, ícones coloridos por tarefa e caixa de entrada (Inbox) para fins de estudo e implementação prática de Estruturas de Dados.
 
 ## Funcionalidades
 
